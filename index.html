@@ -497,7 +497,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <button class="nav-btn" onclick="openDelivBook('')">💵 Прейскурант</button>
   <!-- v8.3: бланки для печати (замер кухни) — без страницы, открывается окно -->
   <button class="nav-btn" onclick="openBlanks()">📐 Бланки</button>
-  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.32</span>
+  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.33</span>
 </div>
 <div class="toast" id="toast"></div>
 <div class="content">
@@ -1845,6 +1845,7 @@ var itemCount=0,itemPrices={};
 var deleteOrderId=null;
 </script>
 <script src="app/src/price-matrix.js"></script>
+<script src="app/src/askona-svod.js"></script>
 <script>
 
 // ═══ v7.26: ВХОД ПО ЛОГИНУ ═══════════════════════════════════════════
@@ -7614,6 +7615,7 @@ var _PL_SNAP_MAX=8000;   // больше этого числа строк коп
 var _PL_SNAP_COLS='supplier,factory,sheet_name,product_name,article,price_opt,price_retail,category,compatibility,kit_part,price_kind,valid_until,dim_w,dim_h,dim_d,ptype,color,doors,material';
 var _PL_SNAP_MIN='supplier,product_name,article,price_opt,price_retail';
 var _plLastImport=null;  // сведения о последней загрузке — для подписи в интерфейсе
+var _plAskonaSkip=null;  // v8.33: сколько строк свода и акции не записали в эту загрузку
 
 function _plNewBatchId(){return 'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 // Проба «есть ли колонка/таблица». Через _sbOnce, а не sbGet: sbGet при отказе
@@ -7828,6 +7830,7 @@ function _plResultNote(){
   if(L.safe)p.push(L.deleted!=null?('заменено прежних: '+L.deleted):'прежние заменены');
   else p.push('⚠ выполните SQL_обновление_7.11 — пока загрузка идёт по-старому, без страховки и отката');
   if(L.skipped)p.push('отброшено строк файла: '+L.skipped);
+  if(_plAskonaSkip&&typeof askonaSvod!=='undefined'){var _an=askonaSvod.skipNote(_plAskonaSkip);if(_an)p.push(_an);}
   if(L.safe&&!L.rollback&&L.deleted)p.push('откат недоступен: заменённых строк слишком много');
   if(L.shelf)p.push('прежний прайс поставщика сохранён, этот файл лежит отдельно: «'+L.shelf+'»'); // v7.68
   return p.join(' · ');
@@ -7853,6 +7856,7 @@ var _plDetVar='',_plDetCat='';
 var _plDetOptNote=''; // v7.81: цвета группы из шапки над ценой
 var _plDetDimCols=null; // v7.86: отдельные колонки «Ширина / Высота / Глубина» (БТС)
 async function importPriceList(){
+  _plAskonaSkip=null;
   if(!ownerOnly('Загрузка прайсов'))return; // v7.60
   if(typeof ppGuardImport==='function'&&!ppGuardImport())return; // v8.22: письмо об изменении цен
   var supplier=(document.getElementById('pl-sup').value||'').trim();
@@ -7977,6 +7981,11 @@ async function importAllSheets(){
   var store=_getTplStore();
   var plan=[],report=[];
   _plMxTypos=[]; // v8.20
+  _plAskonaSkip=null;
+  // v8.33: файл Асконы — снятую галочкой коллекцию читаем только как образец,
+  // чтобы повтор свода не вернулся. В базу эти строки не пишем.
+  var _askonaBook=typeof askonaSvod!=='undefined'&&askonaSvod.looksLikeAskona(_plWB.SheetNames,factory,_plFileName);
+  var _askonaRef=[];
   // v7.53: грузим только отмеченные листы (галочки строит _plBuildSheetPicker)
   var picked=_plCheckedSheets();
   if(picked&&!picked.length){toast('⚠️ Не отмечен ни один лист','err',4000);return;}
@@ -7985,14 +7994,20 @@ async function importAllSheets(){
   // же файла устроены так же, и им хватит одной шапки серии
   var _bookSeries=_plBookIsSeries();
   _plWB.SheetNames.forEach(function(sn){
-    if(picked&&picked.indexOf(sn)<0)return; // лист снят галочкой — молча пропускаем
+    var _refOnly=false;
+    if(picked&&picked.indexOf(sn)<0){
+      if(!(_askonaBook&&typeof askonaSvod!=='undefined'&&askonaSvod.isCollectionSheet(sn)))return; // лист снят галочкой — молча пропускаем
+      _refOnly=true;
+    }
     // Служебные листы (примечание/условия/инструкция/оглавление) — не товары, пропускаем
     // v7.72: «ПРАЙС-ЛИСТ» из этого списка убран. У HANDIS так называется ГЛАВНЫЙ
     // лист со всеми товарами — его молча пропускали и грузили только разделы,
     // которые его повторяют (дубли в поиске). Обложку без товаров и так отсеет
     // проверка «ни одной строки с названием и ценой» ниже.
-    if(/^\s*(примечан|услови|инструкц|как\s+заказ|оглавлен|содержан|информац)/i.test(String(sn))){report.push({sheet:sn,count:0,note:'служебный лист — пропущен'});return;}
-    var data=_plTrimData(XLSX.utils.sheet_to_json(_plExpandMerges(_plWB.Sheets[sn]),{header:1,defval:'',raw:false}));
+    if(/^\s*(примечан|услови|инструкц|как\s+заказ|оглавлен|содержан|информац)/i.test(String(sn))){if(!_refOnly)report.push({sheet:sn,count:0,note:'служебный лист — пропущен'});return;}
+    var data;
+    try{data=_plTrimData(XLSX.utils.sheet_to_json(_plExpandMerges(_plWB.Sheets[sn]),{header:1,defval:'',raw:false}));}
+    catch(e){if(_refOnly)return;throw e;}
     // Собираем все варианты разбора и берём тот, что даёт больше валидных цен.
     // Так плохой сохранённый шаблон не мешает — автоопределение его перекроет.
     var cands=[];
@@ -8049,11 +8064,13 @@ async function importAllSheets(){
     // номера цветов, а не цены.
     var _bv=best?_plValidCount(best.rows):0;
     if(!best||!best.rows.length||_bv===0){
+      if(_refOnly)return;
       report.push({sheet:sn,count:0,note:(best&&best.rows.length)
         ?'нет ни одной строки с названием и ценой — похоже, служебный лист, пропущен'
         :'не удалось определить колонки — импортируйте вручную'});
       return;
     }
+    if(_refOnly){_askonaRef.push({sheetName:sn,rows:best.rows});return;}
     plan.push({sheetName:sn,rows:best.rows,cfg:best.cfg,kind:best.kind,kit:!!(tpl&&tpl.kit_part)});
     var rh=_rausApply(best.rows,sn); // РАУС: корпус+фасад по коду модуля
     var _ty=_plTyposText(best.rows); // v7.99
@@ -8082,8 +8099,12 @@ async function importAllSheets(){
   var _dupOf={};
   plan.forEach(function(p,i){
     var ki=_pk[i].k,ni=Object.keys(ki).length;if(!ni)return;
+    // v8.33: «СВОД» и «Матрацы АКЦИЯ» целиком не выбрасываем — там есть товары,
+    // которых нет на коллекции. Повторы снимаются построчно ниже.
+    if(typeof askonaSvod!=='undefined'&&(askonaSvod.isSvodSheet(p.sheetName)||askonaSvod.isPromoSheet(p.sheetName)))return;
     for(var j=0;j<plan.length;j++){
       if(j===i||_dupOf[j]!=null)continue;
+      if(typeof askonaSvod!=='undefined'&&(askonaSvod.isSvodSheet(plan[j].sheetName)||askonaSvod.isPromoSheet(plan[j].sheetName)))continue;
       var kj=_pk[j],nj=Object.keys(kj.k).length;
       // «копия» — лист целиком (от 95 %) лежит в другом, который БОЛЬШЕ
       if(nj<ni||(nj===ni&&j>i))continue;
@@ -8099,6 +8120,19 @@ async function importAllSheets(){
       report.forEach(function(r){if(r.sheet===p.sheetName){r.count=0;r.drop='';r.note='повторяет лист «'+src+'» — пропущен, чтобы товары не задвоились';}});
     });
     plan=_keep;
+  }
+  // v8.33: строка свода с тем же названием и тем же размером, что на коллекции
+  // этого файла, не записывается. Harmony Meditation с «Матрацы АКЦИЯ» тоже.
+  // Другой размер, Mom's Love, Comfort Extra, кровати свода и прочая акция остаются.
+  var _askSkip={svod:0,promo:0,total:0,bySheet:{}};
+  if(typeof askonaSvod!=='undefined'){
+    _askSkip=askonaSvod.filterPlan(plan,{supplier:supplier,factory:factory,reference:_askonaRef});
+    report.forEach(function(r){
+      var n=_askSkip.bySheet[r.sheet]||0;if(!n)return;
+      r.count=Math.max(0,(r.count||0)-n);
+      var bit=askonaSvod.skipNote({svod:askonaSvod.isSvodSheet(r.sheet)?n:0,promo:askonaSvod.isPromoSheet(r.sheet)?n:0});
+      r.note=r.note?(r.note+'; '+bit):bit;
+    });
   }
   var total=plan.reduce(function(s,p){return s+p.rows.length;},0);
   if(!total){toast('⚠️ Ни на одном листе не найдены товары — настройте листы вручную по одному','err',6000);return;}
@@ -8133,6 +8167,7 @@ async function importAllSheets(){
     +report.map(function(r){return '• '+r.sheet+': '+(r.count?r.count+' товаров ('+r.note+')'+(r.drop?'\n   ↳ '+r.drop:''):r.note);}).join('\n')
     +'\n\nИтого: '+total+' товаров.'
     +(dropTot?'\nСтрок файла отброшено при разборе: '+dropTot+' (обычно это шапки, пустые строки и позиции без цены — но если число велико, проверьте колонки).':'')
+    +(_askSkip.total?('\n'+askonaSvod.skipNote(_askSkip)+'.'):'')
     +curNote+(_whole?'\nПрежние товары '+scopeLbl+' будут заменены. Продолжить?'
       :'\nОтмечены не все листы. Заменятся только товары этих листов: «'+plan.map(function(p){return p.sheetName;}).join('», «')+'».\nОстальные листы '+scopeLbl+' останутся как есть. Продолжить?');
   if(!confirm(msg))return;
@@ -8142,6 +8177,7 @@ async function importAllSheets(){
   plan.forEach(function(p){p.rows.forEach(function(r){r.factory=factory;if(p.kit&&r.kit_part!==false)r.kit_part=true;});_plPriceKindApply(p.rows);});
   var btn=document.getElementById('pl-import-all-btn');
   btn.innerHTML='<span class="spinner"></span> Импорт '+total+' товаров...';btn.disabled=true;
+  _plAskonaSkip=_askSkip;
   try{
     await _importBatches(supplier,factory,plan.map(function(p){return{sheetName:p.sheetName,rows:p.rows};}),_whole);
     if(_twDel){try{await _plTwinDelete(supplier,_tw);toast('🗑 Убрана старая загрузка без фабрики: '+_tw.n+' товаров','ok',5000);}catch(e){toast('⚠️ Новый прайс загружен, но старые товары без фабрики удалить не вышло: '+e.message,'err',8000);}}
@@ -8400,7 +8436,7 @@ async function rollbackImport(id){
 }
 
 // ── ГЛОБАЛЬНЫЙ ПОИСК ПО ВСЕМ ПРАЙСАМ ────────────────────
-var _gsTimer=null,_gsLastResults=[],_hasCategoryCol=true,_gsFactoryCol=true,_gsCompatCol=true,_gsKindCol=true;
+var _gsTimer=null,_gsLastResults=[],_hasCategoryCol=true,_gsFactoryCol=true,_gsCompatCol=true,_gsKindCol=true,_ssSheetCol=true;
 // v7.2: поиск без учёта буквы Ё. Запрос нормализуется (ё→е) и идёт в колонку
 // search_name (SQL_обновление_7.2: название+артикул+совместимость без ё).
 // Если колонки ещё нет — флаг сбрасывается, поиск работает по-старому.
@@ -9465,7 +9501,10 @@ function _gsRun(q,box){
     // если пользователь уже изменил запрос — не перерисовываем устаревший результат
     if(document.getElementById('gs-input').value.trim()!==q)return;
     if(!res.rows.length){_gsNotFound(q,box);return;}
-    var rows=_gsRank(res.rows,res.toks);
+    var rows=res.rows;
+    if(typeof askonaSvod!=='undefined'&&askonaSvod.filterSearch)rows=askonaSvod.filterSearch(rows);
+    if(!rows.length){_gsNotFound(q,box);return;}
+    rows=_gsRank(rows,res.toks);
     _gsLastResults=rows;
     _gsRenderRows(rows,q,box,res.note);
   }).catch(function(e){
@@ -9957,12 +9996,13 @@ function _ssRun(q){
   if(!conds.length){box.innerHTML='<div style="color:var(--text2);font-size:12px;padding:6px 2px">Одних размеров мало — назовите изделие: «стол», «шкаф», «кровать»…</div>';return;}
   box.innerHTML='<div style="color:var(--text2);font-size:13px;padding:8px 2px">Ищу...</div>';
   var seq=++_ssSeq;
-  var sel='id,supplier,product_name,price_opt,price_retail,article,category,ptype,color,dim_w,dim_h,dim_d,doors,material'+(_gsFactoryCol?',factory':'')+(_gsCompatCol?',compatibility,kit_part':'')+(_gsKindCol?',price_kind,valid_until':'');
+  var sel='id,'+(_ssSheetCol?'sheet_name,':'')+'supplier,product_name,price_opt,price_retail,article,category,ptype,color,dim_w,dim_h,dim_d,doors,material'+(_gsFactoryCol?',factory':'')+(_gsCompatCol?',compatibility,kit_part':'')+(_gsKindCol?',price_kind,valid_until':'');
   var CAP=3000;
   sbGetAll('price_items','select='+sel+'&and=('+conds.join(',')+')&order=id.asc',CAP)
   .then(function(rows){
     if(seq!==_ssSeq)return;
     rows=rows||[];
+    if(typeof askonaSvod!=='undefined'&&askonaSvod.filterSearch)rows=askonaSvod.filterSearch(rows);
     // «стол» не должен находить «столешницу» и «стул», если о них не просили
     if(P.ptype==='стол'&&!/столешниц/.test(q.toLowerCase()))rows=rows.filter(function(p){return !/^\s*столешниц/i.test(p.product_name||'');});
     var fit=[],unk=[],bad=0,near=[];
@@ -10009,6 +10049,7 @@ function _ssRun(q){
     if(_gsKindCol&&/price_kind|valid_until/i.test(msg)){_gsKindCol=false;_ssRun(q);return;}
     if(_gsCompatCol&&/compatibility|kit_part/i.test(msg)){_gsCompatCol=false;_ssRun(q);return;}
     if(_gsFactoryCol&&/factory/i.test(msg)){_gsFactoryCol=false;_ssRun(q);return;}
+    if(_ssSheetCol&&/sheet_name/i.test(msg)){_ssSheetCol=false;_ssRun(q);return;}
     box.innerHTML='<div style="color:#c62828;font-size:13px;padding:6px 2px">Ошибка: '+esc(msg.slice(0,200))+'</div>';
   });
 }
@@ -10304,6 +10345,8 @@ function searchPriceItems(id,q){
     })
     .then(function(rows){
       if(!rows||!rows.length)return;
+      if(typeof askonaSvod!=='undefined'&&askonaSvod.filterSearch)rows=askonaSvod.filterSearch(rows);
+      if(!rows.length)return;
       var list=document.getElementById('ac-model-'+id);
       var cur=document.getElementById('fi-model-'+id);
       // показываем, только если текст в поле всё ещё тот же (ответ не устарел).
