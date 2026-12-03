@@ -127,7 +127,7 @@
       return json([]);
     };
     function bannerText() {
-      var lines = ['Локальная проверка журнала v8.33. Это не сайт магазина. Запросы в базу не уходят. Имена учебные.'];
+      var lines = ['Локальная проверка журнала v8.34. Это не сайт магазина. Запросы в базу не уходят. Имена учебные.'];
       if (window.VariantMatch && window.VariantMatch.shopQty) {
         var hall = [
           { name: 'Матрас Prime Hit 160×200', qty: 2, dims: '' },
