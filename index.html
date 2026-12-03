@@ -497,7 +497,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <button class="nav-btn" onclick="openDelivBook('')">💵 Прейскурант</button>
   <!-- v8.3: бланки для печати (замер кухни) — без страницы, открывается окно -->
   <button class="nav-btn" onclick="openBlanks()">📐 Бланки</button>
-  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.33</span>
+  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.34</span>
 </div>
 <div class="toast" id="toast"></div>
 <div class="content">
@@ -1846,6 +1846,7 @@ var deleteOrderId=null;
 </script>
 <script src="app/src/price-matrix.js"></script>
 <script src="app/src/askona-svod.js"></script>
+<script src="app/src/price-search.js"></script>
 <script>
 
 // ═══ v7.26: ВХОД ПО ЛОГИНУ ═══════════════════════════════════════════
@@ -8443,6 +8444,13 @@ var _gsTimer=null,_gsLastResults=[],_hasCategoryCol=true,_gsFactoryCol=true,_gsC
 var _gsNormCol=true;
 function _eNorm(s){return String(s).toLowerCase().replace(/ё/g,'е');}
 function _normPat(v){return _ilikePat(_eNorm(v));}
+// v8.34: дефис и пробел в поиске по строкам прайса — один знак.
+// «сити-2» находит «Сити 2». search_name в базе не переписываем.
+function _snParts(v){
+  if(window.PriceSearch)return PriceSearch.ilikeParts('search_name',v);
+  return ['search_name.ilike.'+_normPat(v)];
+}
+function _snLike(v){var p=_snParts(v);return p.length===1?p[0]:'or('+p.join(',')+')';}
 
 // ═══ v7.19: спецификация категорий тканей (самостоятельное обновление владельцем) ═══
 // Владелец загружает файл «Спецификация ткани ….xlsx» (9 листов текстильных коллекций
@@ -9294,14 +9302,20 @@ function gsTokens(q){
   return out;
 }
 function _gsTokCond(t){
-  if(t.fz&&t.fz.length)return 'or('+t.fz.map(function(a){return 'search_name.ilike.'+_normPat(a);}).join(',')+')';
+  if(t.fz&&t.fz.length){
+    var fz=[];t.fz.forEach(function(a){_snParts(a).forEach(function(p){fz.push(p);});});
+    return 'or('+fz.join(',')+')';
+  }
   var sp=function(a){return String(a).replace(/\s+/g,'*');}; // фраза из словаря: «тумба для обуви»
-  if(t.alts&&t.alts.length)return t.alts.length===1?'search_name.ilike.'+_normPat(sp(t.alts[0])):'or('+t.alts.map(function(a){return 'search_name.ilike.'+_normPat(sp(a));}).join(',')+')';
-  return 'search_name.ilike.'+_normPat(t.w);
+  if(t.alts&&t.alts.length){
+    var al=[];t.alts.forEach(function(a){_snParts(sp(a)).forEach(function(p){al.push(p);});});
+    return al.length===1?al[0]:'or('+al.join(',')+')';
+  }
+  return _snLike(t.w);
 }
 function _gsTokHit(full,t){
   var list=t.alts&&t.alts.length?t.alts:[t.fix||t.w];
-  return list.some(function(a){return full.indexOf(_eNorm(a))>=0;});
+  return list.some(function(a){return window.PriceSearch?PriceSearch.textHit(full,a):full.indexOf(_eNorm(a))>=0;});
 }
 // варианты слова с одной опечаткой: буква заменена (_), лишняя (удалить), пропущена (*)
 function gsFuzzyPats(w){
@@ -9480,7 +9494,7 @@ function gsSoldCount(p){
 // названия → короче название. words — строки или токены gsTokens.
 function _gsRank(rows,words){
   var toks=(words||[]).map(function(w){return typeof w==='string'?{w:w,alts:gsNumAlts(w)}:w;});
-  function _st(n,t){var list=t.alts&&t.alts.length?t.alts:[t.fix||t.w];return list.some(function(a){a=_eNorm(a);var pos=n.indexOf(a);return pos===0||(pos>0&&/[\s.,;:·()\/\-]/.test(n.charAt(pos-1)));})?1:0;}
+  function _st(n,t){var list=t.alts&&t.alts.length?t.alts:[t.fix||t.w];var nn=window.PriceSearch?PriceSearch.fold(n):_eNorm(n);return list.some(function(a){a=window.PriceSearch?PriceSearch.fold(a):_eNorm(a);var pos=nn.indexOf(a);return pos===0||(pos>0&&/[\s.,;:·()\/\-]/.test(nn.charAt(pos-1)));})?1:0;}
   return rows.map(function(p){
     var n=_eNorm(p.product_name||'');
     var full=_eNorm((p.product_name||'')+' '+(p.article||'')+' '+(p.compatibility||''));
@@ -9976,7 +9990,7 @@ function _ssRun(q){
   // ── запрос в базу: тип, подвид, цвет, слова, цена, фабрика. Размеры —
   //    НЕ здесь: их сверяем у каждого товара, чтобы не терять те, у кого
   //    размер в базе не записан, но есть в названии. ──
-  var _nm=function(v){v=String(v).replace(/\s+/g,'*');return _gsNormCol?'search_name.ilike.'+_normPat(v):'product_name.ilike.'+_ilikePat(v);};
+  var _nm=function(v){v=String(v).replace(/\s+/g,'*');return _gsNormCol?_snParts(v).join(','):'product_name.ilike.'+_ilikePat(v);};
   var conds=[];
   if(P.ptype)conds.push('or(ptype.eq.'+encodeURIComponent('"'+P.ptype+'"')+','+[P.ptypeStem||P.ptype].concat(gsSynAlts(P.ptypeStem||P.ptype)).map(_nm).join(',')+')'); // v8.15: + синонимы
   P.kinds.forEach(function(k){conds.push('or('+k.any.map(_nm).join(',')+')');});
@@ -10277,8 +10291,9 @@ function _acRank(name,q){
 // v8.14: условия поиска для строки «Модель / Товар» — каждое слово отдельно
 function _spiParams(words,q){
   if(_gsNormCol){
-    if(words.length>1)return 'and=('+words.map(function(w){return 'search_name.ilike.'+_normPat(w);}).join(',')+')';
-    return 'or=(search_name.ilike.'+_normPat(words[0]||q)+')';
+    if(words.length>1)return 'and=('+words.map(function(w){return _snLike(w);}).join(',')+')';
+    var c=_snLike(words[0]||q);
+    return /^or\(/.test(c)?'or=('+c.slice(3,-1)+')':'or=('+c+')';
   }
   if(words.length>1){
     var ands=words.map(function(w){
@@ -10294,7 +10309,7 @@ function _spiRelaxed(words,sel){
   var W=words.slice(0,6);
   return Promise.all(W.map(function(_w,k){
     var sub=W.filter(function(_x,j){return j!==k;});
-    return sbGet('price_items',sel+'&and=('+sub.map(function(w){return 'search_name.ilike.'+_normPat(w);}).join(',')+')&limit=120&order=product_name.asc').catch(function(){return[];});
+    return sbGet('price_items',sel+'&and=('+sub.map(function(w){return _snLike(w);}).join(',')+')&limit=120&order=product_name.asc').catch(function(){return[];});
   })).then(function(res){
     var seen={},out=[];
     res.forEach(function(rows){(rows||[]).forEach(function(p){if(seen[p.id])return;seen[p.id]=1;out.push(p);});});
@@ -11378,7 +11393,7 @@ function _gdFactoryHtml(name){
 // ── Живой подсчёт по загруженным прайсам ────────────────────────────
 // Группы основ → условие PostgREST: and(or(…),or(…))
 function _gdConds(groups){
-  var nm=function(v){return (typeof _gsNormCol!=='undefined'&&_gsNormCol)?'search_name.ilike.'+_normPat(v):'product_name.ilike.'+_ilikePat(v);};
+  var nm=function(v){return (typeof _gsNormCol!=='undefined'&&_gsNormCol)?_snParts(v).join(','):'product_name.ilike.'+_ilikePat(v);};
   return groups.map(function(gr){return 'or('+gr.map(function(s){return nm(String(s));}).join(',')+')';});
 }
 function _gdFreeGroups(raw){
@@ -12130,7 +12145,7 @@ function _kitFetch(sup,words){
   var ws=words.map(function(w){return _kN(w);}).filter(Boolean);
   var key=_kN(sup)+'|'+ws.join('|');
   if(_kitCache[key])return _kitCache[key];
-  var conds=ws.map(function(w){return _gsNormCol?'search_name.ilike.'+_normPat(w):'product_name.ilike.'+_ilikePat(w);});
+  var conds=ws.map(function(w){return _gsNormCol?_snLike(w):'product_name.ilike.'+_ilikePat(w);});
   var sel='id,supplier,product_name,article,price_opt,category,sheet_name'+(_gsFactoryCol?',factory':'')+(_gsCompatCol?',compatibility':'');
   var p=sbGet('price_items','select='+sel+'&supplier=eq.'+encodeURIComponent(sup)+(conds.length?'&and=('+conds.join(',')+')':'')+'&limit=300')
     .catch(function(){return [];}).then(function(r){return r||[];});
@@ -12627,7 +12642,7 @@ function kitTestSearch(){
   var box=document.getElementById('kit-test-res');if(!box)return;
   if(q.length<2){box.innerHTML='';return;}
   var words=q.split(/\s+/).filter(Boolean).slice(0,5);
-  var conds=words.map(function(w){return _gsNormCol?'search_name.ilike.'+_normPat(w):'product_name.ilike.'+_ilikePat(w);});
+  var conds=words.map(function(w){return _gsNormCol?_snLike(w):'product_name.ilike.'+_ilikePat(w);});
   sbGet('price_items','select=id,supplier,product_name,article,price_opt,category,sheet_name'+(_gsFactoryCol?',factory':'')+(_gsCompatCol?',compatibility':'')+'&and=('+conds.join(',')+')&limit=15&order=product_name.asc')
   .then(function(rows){
     _kitTestRows=rows||[];
@@ -14314,7 +14329,7 @@ async function plFindInPrice(){
   box.innerHTML='<div style="padding:8px 10px;font-size:12px;color:var(--text2)">Ищу «'+esc(q)+'»…</div>';
   var words=q.split(/\s+/).filter(Boolean).slice(0,6);
   var params=_gsNormCol
-    ?'and=('+words.map(function(w){return 'search_name.ilike.'+_normPat(w);}).join(',')+')'
+    ?'and=('+words.map(function(w){return _snLike(w);}).join(',')+')'
     :'or=(and('+words.map(function(w){return 'product_name.ilike.'+_ilikePat(w);}).join(',')+'),article.ilike.'+_ilikePat(q)+')';
   var rows=null;
   try{rows=await sbGet('price_items','select='+_plFindSel(true)+'&'+params+'&limit=200&order=product_name.asc');}
