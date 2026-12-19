@@ -80,10 +80,10 @@ test('слово без дефиса даёт один прежний шабло
   assert.equal(patterns(ps.colIlike('search_name', 'Ёлка'))[0], '*елка*');
 });
 
-test('глобальный поиск прайса подключён к этому правилу, версия v8.34', function () {
+test('глобальный поиск прайса подключён к этому правилу, версия v8.35', function () {
   var html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   assert.ok(html.indexOf('src="app/src/price-search.js"') >= 0);
-  assert.ok(html.indexOf('>v8.34<') >= 0);
+  assert.ok(html.indexOf('>v8.35<') >= 0);
   assert.ok(html.indexOf('function _gsTokCond') >= 0);
   var cond = html.slice(html.indexOf('function _gsTokCond'), html.indexOf('function _gsTokHit'));
   assert.ok(cond.indexOf('_snParts') >= 0);

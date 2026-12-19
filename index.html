@@ -497,7 +497,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <button class="nav-btn" onclick="openDelivBook('')">💵 Прейскурант</button>
   <!-- v8.3: бланки для печати (замер кухни) — без страницы, открывается окно -->
   <button class="nav-btn" onclick="openBlanks()">📐 Бланки</button>
-  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.34</span>
+  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.35</span>
 </div>
 <div class="toast" id="toast"></div>
 <div class="content">
@@ -2499,17 +2499,33 @@ function _probeFloorCols(){
       if(/floor|column|does not exist|schema/i.test((e&&e.message)||''))_hasFloorCols=false;
     });
 }
+// Стабильная граница по id. Сервер может вернуть меньше запрошенного.
+async function financialRows(table,qs){
+  var rows=[],last=null;
+  for(;;){
+    var page=await sbGet(table,qs+'&order=id.desc&limit=1000'+(last===null?'':'&id=lt.'+last));
+    if(!Array.isArray(page))throw Error('Неполный ответ сервера');
+    if(!page.length)return rows;
+    for(var i=0;i<page.length;i++){
+      var id=Number(page[i].id);
+      if(!Number.isSafeInteger(id)||id<=0||(last!==null&&id>=last))throw Error('Нарушен порядок загрузки');
+      last=id;rows.push(page[i]);
+    }
+  }
+}
 function loadOrders(){
   _probeFloorCols();_probePreCols();
-  return sbGet('orders','select=*,order_items(*)&order=created_at.desc&limit='+_ORDERS_LIMIT).then(function(rows){
-    allOrders=rows||[];
-    _ordersTruncated=allOrders.length>=_ORDERS_LIMIT;
-    renderOrders(allOrders);updateManagerFilter();
-    _showTruncNote();
-    // v7.70: платежи грузим отдельным запросом, а не вложением в заказы.
-    // Вложение (`order_payments(*)`) обрушило бы ВЕСЬ список заказов у того,
-    // кто ещё не выполнил SQL 7.18 — приложение осталось бы без заказов.
-    return loadOrderPays().then(function(){renderOrders(allOrders);});
+  return Promise.all([financialRows('orders','select=*,order_items(*)'),loadOrderPays()]).then(function(data){
+    var rows=data[0],by=Object.create(null);
+    data[1].forEach(function(p){(by[p.order_id]=by[p.order_id]||[]).push(p);});
+    rows.forEach(function(o){o.order_payments=by[o.id]||[];});
+    rows.sort(function(a,b){return Date.parse(b.created_at)-Date.parse(a.created_at)||b.id-a.id;});
+    allOrders=rows;_ordersTruncated=false;_paysInDb=true;
+    renderOrders(allOrders);updateManagerFilter();_showTruncNote();
+  }).catch(function(e){
+    _paysInDb=false;
+    toast('Заказы или платежи загрузились не полностью. Обновите страницу для повторной загрузки.','err',10000);
+    throw e;
   });
 }
 // ═══ v7.70: ПЛАТЕЖИ ПО ЗАКАЗУ ════════════════════════════════════════
@@ -2520,19 +2536,8 @@ function loadOrders(){
 // своим способом оплаты, а заказ остаётся открытым.
 var _paysInDb=true;           // false — SQL 7.18 ещё не выполнен
 function loadOrderPays(){
-  return sbGetAll('order_payments','select=id,order_id,pay_date,amount,method,comment,who_name&order=pay_date.asc,id.asc')
-    .then(function(rows){
-      _paysInDb=true;
-      var by={};
-      (rows||[]).forEach(function(p){(by[p.order_id]=by[p.order_id]||[]).push(p);});
-      allOrders.forEach(function(o){o.order_payments=by[o.id]||[];});
-      return rows||[];
-    })
-    .catch(function(){
-      _paysInDb=false;
-      allOrders.forEach(function(o){if(!o.order_payments)o.order_payments=[];});
-      return [];
-    });
+  return financialRows('order_payments','select=id,order_id,pay_date,amount,method,comment,who_name')
+    .then(function(rows){return rows.sort(function(a,b){return String(a.pay_date).localeCompare(String(b.pay_date))||a.id-b.id;});});
 }
 function orderPaysSum(o){
   var s=0;((o&&o.order_payments)||[]).forEach(function(p){s+=Math.round(p.amount||0);});
@@ -3730,42 +3735,40 @@ function _cashOrdersQs(withPre){
   return 'select=id,order_number,client_name,order_date,closed_at,prepayment,payment_method,'
     +(withPre?'pre_cash,pre_card,pre_transfer,':'')
     +'pay_cash,pay_card,pay_transfer,delivery_cost,lifting_cost,delivery_our,delivery_paid,goods_total,goods_discounted'
-    +'&or=(prepayment.gt.0,closed_at.not.is.null,delivery_paid.eq.yes)&order=order_date.desc,id.desc';
+    +'&or=(prepayment.gt.0,closed_at.not.is.null,delivery_paid.eq.yes)';
 }
 function _cashOrders(){
-  return sbGetAll('orders',_cashOrdersQs(_hasPreCols)).catch(function(e){
+  return financialRows('orders',_cashOrdersQs(_hasPreCols)).catch(function(e){
     if(_hasPreCols&&/pre_cash|pre_card|pre_transfer|column|does not exist/i.test((e&&e.message)||'')){
       _hasPreCols=false;
-      return sbGetAll('orders',_cashOrdersQs(false));
+      return financialRows('orders',_cashOrdersQs(false));
     }
     throw e;
   });
 }
+var cashRequest=0;
 function renderCash(){
+  var request=++cashRequest;_cashRaw=null;
   var el=document.getElementById('cash-content');
   el.innerHTML='<div class="empty"><p>Загрузка данных...</p></div>';
-  Promise.all([
+  return Promise.all([
     // v7.57: постранично. Просили две тысячи строк, а сервер отдаёт максимум 1000 — на
     // 1000-м поступлении «Учёт» начал бы молча терять старые деньги и уводить
     // кассу в минус. Сейчас заказов 92, но мина была заложена.
-    _cashOrders(),
-    sbGet('cash_withdrawals','select=*&order=created_at.desc&limit=300'),
-    // v6.7: оплаты позиций при доставке; если SQL 6.7 ещё не выполнен — тихо пропускаем
-    sbGetAll('order_items','select=order_id,paid_amount,paid_method,paid_at,product_name,orders(order_number,client_name,order_date,closed_at)&paid_amount=gt.0&order=paid_at.desc').catch(function(){return[];}),
-    // v7.70: платежи по заказу; без SQL 7.18 — тихо пропускаем
-    sbGetAll('order_payments','select=order_id,pay_date,amount,method,comment,created_at,orders(id,order_number,client_name,order_date,closed_at)&order=pay_date.desc').catch(function(){return[];})
+    _cashOrders().then(function(rows){return rows.sort(function(a,b){return String(b.order_date).localeCompare(String(a.order_date))||b.id-a.id;});}),
+    financialRows('cash_withdrawals','select=*').then(function(rows){return rows.sort(function(a,b){return Date.parse(b.created_at)-Date.parse(a.created_at)||b.id-a.id;});}),
+    // v6.7: оплаты позиций при доставке; если SQL 6.7 ещё не выполнен — останавливаем расчёт
+    financialRows('order_items','select=id,order_id,paid_amount,paid_method,paid_at,product_name,orders(order_number,client_name,order_date,closed_at)&paid_amount=gt.0').then(function(rows){return rows.sort(function(a,b){return String(b.paid_at).localeCompare(String(a.paid_at))||b.id-a.id;});}),
+    // v7.70: платежи по заказу; без SQL 7.18 — останавливаем расчёт
+    financialRows('order_payments','select=id,order_id,pay_date,amount,method,comment,created_at,orders(id,order_number,client_name,order_date,closed_at)').then(function(rows){return rows.sort(function(a,b){return String(b.pay_date).localeCompare(String(a.pay_date))||b.id-a.id;});})
   ]).then(function(res){
+    if(request!==cashRequest)return;
     _cashRaw={orders:res[0]||[],wd:res[1]||[],pays:res[2]||[],opays:res[3]||[]};
     _renderCashUI(_cashRaw.orders,_cashRaw.wd,_cashRaw.pays,_cashRaw.opays);
   }).catch(function(e){
-    var msg=e.message||'';
-    if(/cash_withdrawals|closed_at|pay_cash|does not exist|column|relation/i.test(msg)){
-      el.innerHTML='<div class="card" style="border-color:#F9A825"><div class="card-title" style="color:#856404">⚙️ Требуется разовое обновление базы данных</div>'
-        +'<p style="font-size:13px;margin-bottom:10px">Откройте <strong>Supabase → SQL Editor</strong>, вставьте и выполните SQL из файлов <strong>«SQL_обновление_5.0.sql»</strong> и далее, затем обновите эту страницу.</p>'
-        +'<p style="font-size:12px;color:var(--text2)">Техническая ошибка: '+msg.slice(0,300)+'</p></div>';
-    }else{
-      el.innerHTML='<div class="card"><p style="color:#c62828;font-size:13px">Ошибка загрузки: '+msg.slice(0,300)+'</p></div>';
-    }
+    if(request!==cashRequest)return;
+    _cashRaw=null;
+    el.innerHTML='<div class="card" role="alert">Не удалось загрузить все данные кассы. Итоги временно недоступны. <button onclick="renderCash()">Повторить загрузку</button></div>';
   });
 }
 
@@ -16792,6 +16795,10 @@ function saveOrder(){
   // v7.70: разбивка должна сходиться с общей предоплатой — иначе в кассу
   // попадёт не та сумма, и разойдётся это молча
   var _preTotal=_preSplitSave.cash+_preSplitSave.card+_preSplitSave.transfer;
+  if(!editId&&_preTotal!==Math.round(prepay)){
+    toast('Предоплата '+fmt(Math.round(prepay))+' ₽, по способам '+fmt(_preTotal)+' ₽. '+(_preTotal>prepay?'Уберите ':'Добавьте ')+fmt(Math.abs(Math.round(prepay)-_preTotal))+' ₽ в разбивке.','err',9000);
+    _saving=false;btn.disabled=false;return;
+  }
   if(prepay>0&&_preTotal!==Math.round(prepay)){
     if(!confirm('По способам оплаты разнесено '+fmt(_preTotal)+' ₽, а предоплата — '+fmt(Math.round(prepay))+' ₽.\n\n'
       +'В «Учёте» разницу '+fmt(Math.round(prepay)-_preTotal)+' ₽ придётся считать «способ не указан».\n\nСохранить всё равно?')){
