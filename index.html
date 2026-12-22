@@ -497,7 +497,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <button class="nav-btn" onclick="openDelivBook('')">💵 Прейскурант</button>
   <!-- v8.3: бланки для печати (замер кухни) — без страницы, открывается окно -->
   <button class="nav-btn" onclick="openBlanks()">📐 Бланки</button>
-  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.35</span>
+  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.36</span>
 </div>
 <div class="toast" id="toast"></div>
 <div class="content">
@@ -760,8 +760,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <input type="text" id="pl-kind" class="inp-gold" placeholder="Угловой диван · Мебелони" oninput="renderPriceLabel()"></div>
       <div style="font-size:12px;font-weight:600;color:var(--text2);margin:4px 0 6px">Характеристики <span style="font-weight:400">(пустые строки на ценник не попадут)</span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-bottom:10px">
-        <div class="fg"><label>Размер (Ш×Г×В)</label>
-          <input type="text" id="pl-dims" class="inp-gold" placeholder="2600×1500×900 мм" oninput="renderPriceLabel()"></div>
+        <div class="fg"><label>Размер (Ш×В×Г)</label>
+          <input type="text" id="pl-dims" class="inp-gold" placeholder="2600×900×1500 мм" oninput="plDimsEdited()">
+          <label style="display:flex;align-items:flex-start;gap:4px;font-size:10.5px;font-weight:400;color:var(--text2);margin-top:4px"><input type="checkbox" id="pl-dims-whd" onchange="renderPriceLabel()" style="width:auto;margin:2px 0 0">Порядок Ш×В×Г проверен</label></div>
         <div class="fg"><label>Спальное место</label>
           <input type="text" id="pl-sleep" class="inp-gold" placeholder="1950×1400 мм" oninput="renderPriceLabel()"></div>
         <div class="fg"><label>Механизм</label>
@@ -788,13 +789,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <div class="fg"><label>Старая цена (если скидка)</label>
           <input type="number" id="pl-oldprice" class="inp-gold" placeholder="52000" oninput="renderPriceLabel()"></div>
       </div>
-      <div class="fg" style="margin-bottom:10px"><label>Рассрочка — банк (строка печатается, только если банк указан)</label>
-        <input type="text" id="pl-bank" class="inp-gold" list="pl-bank-list" placeholder="напр. ОТП Банк" oninput="renderPriceLabel()">
-        <datalist id="pl-bank-list"><option value="ОТП Банк"><option value="Т-Банк"><option value="Альфа-Банк"><option value="Хоум Банк"><option value="Почта Банк"><option value="Сбербанк"></datalist></div>
       <div class="fg" style="margin-bottom:10px"><label>Артикул / ссылка для QR</label>
         <input type="text" id="pl-qr" class="inp-gold" placeholder="MIL-2026 или https://..." oninput="renderPriceLabel()"></div>
       <div class="fg" style="margin-bottom:14px"><label>Поставщик (не печатается, для памяти)</label>
         <input type="text" id="pl-supplier" class="inp-gold" placeholder="ДСВ, Пинскдрев..."></div>
+      <div class="fg" style="margin-bottom:10px"><label>Макет ценника</label>
+        <select id="pl-template" class="inp-gold" onchange="renderPriceLabel()">
+          <option value="classic">Текущий (цена внизу)</option>
+          <option value="topPrice">Новый Ч/Б (цена вверху) — пробный</option>
+        </select></div>
       <div style="display:flex;gap:10px;margin-bottom:10px">
         <div class="fg" style="flex:2"><label>Формат</label>
           <select id="pl-format" class="inp-gold" onchange="renderPriceLabel()">
@@ -13985,8 +13988,8 @@ function qrDataUrl(text,size){
 //              (пустые не печатаются) и преимущества списком ✓ (каждое с новой строки, до 4);
 //              мелко — «В цену входит…»;
 //   низ — крупная цена: обычная чёрная; при скидке красная, старая зачёркнута,
-//         плашка «Выгода N ₽» (в рублях, не в %); строка рассрочки — ТОЛЬКО с названием банка
-//         (ст. 28 Закона о рекламе). Дату окончания акции владелец решил не печатать.
+//         плашка «Выгода N ₽» (в рублях, не в %). v8.36: кредиты и рассрочка не печатаются.
+//         Новый чёрно-белый макет доступен для выбора, текущий по умолчанию.
 // Предпросмотр и печать используют ОДИН и тот же код, масштаб совпадает
 // (превью просто уменьшено transform:scale). Если текста много, он плавно уменьшается
 // (_fitLabels), чтобы ничего не обрезалось.
@@ -14050,9 +14053,28 @@ function _labelCss(s){
     +'.lbl .np{font-weight:800;line-height:1;white-space:nowrap;color:#1B5E20}'
     +'.lbl .np.sale{color:#c62828}'
     +'.lbl .np.nodata{color:#bbb}'
-    +'.lbl .bank{font-size:'+s.bankPt+'pt;color:#555;margin-top:.3em;line-height:1.2;flex-shrink:0}'
     +'.lbl .qrimg{width:'+s.qrMm+';height:'+s.qrMm+';flex-shrink:0;background:#fff}'
-    +'.lbl .lbl-date{position:absolute;right:'+s.pad+';bottom:1.2mm;font-size:5.5pt;color:#b0b0b0;line-height:1;letter-spacing:.2px}';
+    +'.lbl .lbl-date{position:absolute;right:'+s.pad+';bottom:1.2mm;font-size:5.5pt;color:#b0b0b0;line-height:1;letter-spacing:.2px}'
+    // Пробный макет: только чёрный/серый на белом, контраст сохраняется на монохромном принтере.
+    +'.lbl.top-price{border:1px solid #444;color:#111;background:#fff;border-radius:0}'
+    +'.lbl.top-price .hd{border-bottom:0;padding-bottom:0}'
+    +'.lbl.top-price .logo{filter:grayscale(100%);max-width:38%;object-fit:contain}'
+    +'.lbl.top-price .pb{padding:'+s.gap+' 0;background:#fff;border-radius:0;border-bottom:1px solid #666}'
+    +'.lbl.top-price .np,.lbl.top-price .np.sale{color:#000}'
+    +'.lbl.top-price .np.nodata{color:#777}'
+    +'.lbl.top-price .oldl{margin-top:.25em}'
+    +'.lbl.top-price .old{color:#444;text-decoration-color:#222}'
+    +'.lbl.top-price .bdg{background:#fff;color:#111;border:1px solid #333;border-radius:2px}'
+    +'.lbl.top-price .bd{justify-content:flex-start;padding:'+s.gap+' 0}'
+    +'.lbl.top-price .sp{grid-template-columns:'+(s.wide?'1fr 1fr':'1fr')+';font-size:'+kg(s.wide?17:s.half?12:9)+';gap:'+s.gap+' 3mm}'
+    +'.lbl.top-price .sp.one{grid-template-columns:1fr}'
+    +'.lbl.top-price .sp .c{font-size:'+(s.wide?0.65:0.72)+'em;color:#444;margin:0 0 .1em}'
+    +'.lbl.top-price .sp .cell{overflow-wrap:anywhere;line-height:1.18}'
+    +'.lbl.top-price .fl{color:#111;font-size:'+kg(s.wide?13:s.half?10:7)+';font-weight:500;line-height:1.26}'
+    +'.lbl.top-price .fl>div{overflow-wrap:anywhere}'
+    +'.lbl.top-price .inc{color:#444;overflow-wrap:anywhere}'
+    +'.lbl.top-price .alt-qr{display:flex;justify-content:flex-start;flex-shrink:0;margin-bottom:1mm}'
+    +'.lbl.top-price .lbl-date{color:#555}';
 }
 // Преимущества: каждое с новой строки. «;» тоже делит.
 // Запятая делит ТОЛЬКО в старых сохранённых ценниках (до v7.87), где их так и вводили.
@@ -14079,6 +14101,29 @@ function _lblDims(t){
   return t;
 }
 function _plVal(id){var el=document.getElementById(id);return el?String(el.value||'').trim():'';}
+function _plTemplate(v){return v==='topPrice'?'topPrice':'classic';}
+function _plDimsCaption(d){return d&&d.dimsOrder==='whd'?'размер (Ш×В×Г)':'размер';}
+function _plSetDims(raw,order){
+  var el=document.getElementById('pl-dims'),check=document.getElementById('pl-dims-whd');
+  if(el)el.value=raw==null?'':raw;
+  if(check)check.checked=!!raw&&order==='whd';
+}
+function plDimsEdited(){
+  var check=document.getElementById('pl-dims-whd');if(check)check.checked=false;
+  renderPriceLabel();
+}
+function _labelNoFinance(text){return !/(рассроч|кредит)/i.test(String(text||''));}
+function _labelPrintableText(text){
+  text=String(text||'');
+  if(_labelNoFinance(text))return text;
+  // Если старый текст содержит и преимущество, и рекламу банка — сохраняем отдельные не финансовые фразы.
+  return text.split(/[,;·•\n]+/).map(function(x){return x.trim();}).filter(function(x){return x&&_labelNoFinance(x);}).join('; ');
+}
+function _labelPrintFeats(d){
+  var feats=_labelFeats(d);
+  if(!d.v&&d.promo)feats=feats.concat(String(d.promo).split(/[·;]+/).map(function(x){return x.trim();}).filter(Boolean));
+  return feats.map(_labelPrintableText).filter(Boolean);
+}
 // Данные текущего ценника из формы
 function _labelData(){
   return{
@@ -14086,6 +14131,8 @@ function _labelData(){
     name:_plVal('pl-name'),
     kind:_plVal('pl-kind'),
     dims:_plVal('pl-dims'),
+    dimsOrder:_plVal('pl-dims')&&(document.getElementById('pl-dims-whd')||{}).checked?'whd':'',
+    template:_plTemplate(_plVal('pl-template')),
     sleep:_plVal('pl-sleep'),
     mech:_plVal('pl-mech'),
     mat:_plVal('pl-mat'),
@@ -14094,7 +14141,6 @@ function _labelData(){
     incl:_plVal('pl-incl'),
     price:document.getElementById('pl-price').value,
     oldprice:document.getElementById('pl-oldprice').value,
-    bank:_plVal('pl-bank'),
     qr:_plVal('pl-qr'),
     supplier:_plVal('pl-supplier'),
     // v7.34: количество копий раньше жило только в printPriceLabel и терялось
@@ -14118,15 +14164,14 @@ function _labelHtml(s,d){
   var sale=price>0&&old>price;              // старая цена показывается только если она выше
   var qr=String(d.qr||'').trim();
   // старые ценники (до v7.87): плашка «гарантия/рассрочка» уходит в преимущества
-  var feats=_labelFeats(d);
-  if(!d.v&&d.promo)feats=feats.concat(String(d.promo).split(/[·;]+/).map(function(x){return x.trim();}).filter(Boolean));
-  feats=feats.slice(0,LABEL_MAX_FEATS);
+  var feats=_labelPrintFeats(d).slice(0,LABEL_MAX_FEATS);
   var nameSize=_fitPt(s.nameBase,s.nameMin,shown.length,s.nameComfy);
   var priceStr=price?fmt(price)+' ₽':'— ₽';
-  var priceSize=_fitPt(s.priceBase,s.priceMin,priceStr.length,qr?9:12);
+  var topPrice=_plTemplate(d.template)==='topPrice';
+  var priceSize=topPrice?_fitPt(s.wide?52:s.half?34:22,s.wide?28:s.half?17:12,priceStr.length,qr&&s.half?9:12):_fitPt(s.priceBase,s.priceMin,priceStr.length,qr?9:12);
   // крупные ячейки: размер и цвет; остальные характеристики — строками с галочкой
   var cells=[];
-  if(String(d.dims||'').trim())cells.push([_lblDims(d.dims),'размер']);
+  if(String(d.dims||'').trim())cells.push([_lblDims(d.dims),_plDimsCaption(d)]);
   if(String(d.color||'').trim())cells.push([d.color,'цвет / ткань']);
   var lines=[['Спальное место',_lblDims(d.sleep)],['Механизм',d.mech],['Обивка',d.mat]]
     .filter(function(r){return String(r[1]||'').trim();})
@@ -14134,21 +14179,29 @@ function _labelHtml(s,d){
     .concat(feats);
   var spHtml=cells.length?'<div class="sp'+(cells.length===1?' one':'')+'">'+cells.map(function(c){return '<div class="cell"><div class="v">'+esc(c[0])+'</div><div class="c">'+c[1]+'</div></div>';}).join('')+'</div>':'';
   var flHtml=lines.length?'<div class="fl">'+lines.map(function(f){return '<div><span>✓</span><span>'+esc(f)+'</span></div>';}).join('')+'</div>':'';
-  var incHtml=d.incl?'<div class="inc">В цену входит: '+esc(d.incl)+'</div>':'';
+  var incl=_labelPrintableText(d.incl);
+  var incHtml=incl?'<div class="inc">В цену входит: '+esc(incl)+'</div>':'';
   var oldHtml=sale?'<div class="oldl"><span class="old">'+fmt(old)+' ₽</span><span class="bdg">Выгода '+fmt(old-price)+' ₽</span></div>':'';
-  var bankHtml=d.bank?'<div class="bank">Рассрочка: '+esc(d.bank)+'. Условия — у продавца</div>':'';
   var qrHtml=qr?'<img src="'+qrDataUrl(qr,s.qrPx)+'" class="qrimg" alt="QR">':'';
-  return '<div class="lbl'+(s.wide?' wide':'')+'">'
-    +'<div class="hd"><div class="hd-t"><div class="nm" style="font-size:calc('+nameSize+'pt * var(--k))">'+esc(shown)+'</div>'
+  var hd='<div class="hd"><div class="hd-t"><div class="nm" style="font-size:calc('+nameSize+'pt * var(--k))">'+esc(shown)+'</div>'
     +(d.kind?'<div class="sub">'+esc(d.kind)+'</div>':'')+'</div>'
-    +'<img src="'+LOGO+'" class="logo" alt=""></div>'
+    +'<img src="'+LOGO+'" class="logo" alt=""></div>';
+  var priceHtml='<div class="np'+(price?'':' nodata')+(sale?' sale':'')+'" style="font-size:'+priceSize+'pt">'+priceStr+'</div>';
+  if(topPrice){
+    // Цена сразу за названием, затем характеристики с понятными подписями.
+    var info=_labelSpecRows(d).map(function(r){return [r[1],r[0]==='Размер'?_plDimsCaption(d):r[0]];});
+    spHtml=info.length?'<div class="sp'+(info.length===1?' one':'')+'">'+info.map(function(c){return '<div class="cell"><div class="c">'+esc(c[1])+'</div><div class="v">'+esc(c[0])+'</div></div>';}).join('')+'</div>':'';
+    flHtml=feats.length?'<div class="fl">'+feats.map(function(f){return '<div><span>•</span><span>'+esc(f)+'</span></div>';}).join('')+'</div>':'';
+    // На маленьком формате QR вынесен из полосы цены — не сжимает цифры.
+    return '<div class="lbl top-price'+(s.wide?' wide':'')+'">'+hd
+      +'<div class="pb"><div class="pr">'+priceHtml+oldHtml+'</div>'+(s.half?qrHtml:'')+'</div>'
+      +'<div class="bd">'+spHtml+flHtml+incHtml+'</div>'
+      +(!s.half&&qrHtml?'<div class="alt-qr">'+qrHtml+'</div>':'')+_printedStamp()+'</div>';
+  }
+  return '<div class="lbl'+(s.wide?' wide':'')+'">'+hd
     +'<div class="bd">'+spHtml+flHtml+incHtml+'</div>'
-    +'<div class="pb"><div class="pr">'+oldHtml
-    +'<div class="np'+(price?'':' nodata')+(sale?' sale':'')+'" style="font-size:'+priceSize+'pt">'+priceStr+'</div>'
-    +'</div>'+qrHtml+'</div>'
-    +bankHtml
-    +_printedStamp()
-    +'</div>';
+    +'<div class="pb"><div class="pr">'+oldHtml+priceHtml+'</div>'+qrHtml+'</div>'
+    +_printedStamp()+'</div>';
 }
 // Если текст не влезает — уменьшаем шрифт названия/характеристик/преимуществ шагами,
 // но не меньше половины. Цена не уменьшается.
@@ -14175,12 +14228,12 @@ function _fitLabels(root){
       l.style.setProperty('--k',String(nk));
       var ne=_lblExcess(l);
       // уменьшение шрифта не помогает — значит, вылезает не текст; оставляем как было
-      if(ne>=ex){l.style.setProperty('--k',String(k));break;}
+      if(ne>=ex&&!l.classList.contains('top-price')){l.style.setProperty('--k',String(k));break;}
       k=nk;ex=ne;
     }
     // v8.2: места с запасом (только размер и цвет) — увеличиваем середину, пока
     // влезает, но не крупнее названия товара
-    if(k===1)_growLabel(l);
+    if(k===1&&!l.classList.contains('top-price'))_growLabel(l);
   });
 }
 function _growLabel(l){
@@ -14214,7 +14267,8 @@ function _growLabel(l){
 function _labelWarnings(d){
   var w=[];
   var price=parseFloat(d.price)||0,old=parseFloat(d.oldprice)||0;
-  var nf=_labelFeats(d).length;
+  var nf=_labelPrintFeats(d).length;
+  if(d.dims&&d.dimsOrder!=='whd')w.push('Проверьте порядок размеров Ш×В×Г. Исходные числа сохранены без перестановки; подпись Ш×В×Г появится после подтверждения.');
   if(nf>LABEL_MAX_FEATS)w.push('Преимуществ '+nf+' — на ценник попадут первые '+LABEL_MAX_FEATS+'. Оставьте самые важные для покупателя.');
   if(old&&price&&old<=price)w.push('Старая цена не больше новой — зачёркнутая цена на ценник не попадёт.');
   if(old&&price&&old>price*1.5)w.push('Старая цена выше новой больше чем в 1,5 раза. По закону зачёркнутая цена должна быть настоящей (товар реально продавался по ней) — иначе ФАС может оштрафовать.');
@@ -14279,9 +14333,11 @@ function printPriceLabel(){
   _pushRecent(d);
   _openPrintWindow(_labelPage(pageRules,layoutCss,s,labelHtml));
 }
-var _PL_FORM_IDS=['pl-name','pl-kind','pl-dims','pl-sleep','pl-mech','pl-mat','pl-color','pl-features','pl-incl','pl-price','pl-oldprice','pl-bank','pl-qr','pl-supplier'];
+var _PL_FORM_IDS=['pl-name','pl-kind','pl-dims','pl-sleep','pl-mech','pl-mat','pl-color','pl-features','pl-incl','pl-price','pl-oldprice','pl-qr','pl-supplier'];
 function clearPriceLabel(){
   _PL_FORM_IDS.forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});
+  _plSetDims('','');
+  var template=document.getElementById('pl-template');if(template)template.value='classic';
   var r=document.getElementById('pl-find-res');if(r){r.style.display='none';r.innerHTML='';}
   _plCurId=null;_plEditingNote();
   renderPriceLabel();
@@ -14367,31 +14423,37 @@ var _PL_COLOR_RX=/(бел|чёрн|черн|сер|граф|бетон|дуб|в
 var _PL_MECHS=['еврокнижка','книжка','клик-кляк','аккордеон','дельфин','выкатной','пантограф','тик-так','французская раскладушка','седафлекс','американская раскладушка','подъемный механизм','подъёмный механизм','реклайнер','кушетка'];
 var _PL_MATS={'лдсп':'ЛДСП','мдф':'МДФ','дсп':'ДСП','хдф':'ХДФ','массив':'Массив','металл':'Металл','стекло':'Стекло','экокожа':'Экокожа','велюр':'Велюр','рогожка':'Рогожка','шенилл':'Шенилл','микровелюр':'Микровелюр','керамика':'Керамика'};
 function _plCap(s){s=String(s||'').trim();return s?s.charAt(0).toUpperCase()+s.slice(1):'';}
-function _plDimsStr(w,d,h){
-  var a=[w,d,h].map(function(x){return Math.round(+x||0);});
+function _plDimsStr(w,h,d){
+  var a=[w,h,d].map(function(x){return Math.round(+x||0);});
   var n=a.filter(Boolean).length;
   // один размер (часто «угадан» из кода модели) не печатаем — только полный или почти полный
   if(n<2)return '';
   return a.map(function(x){return x?String(x):'—';}).join('×')+' мм';
 }
 // размеры из свободного текста: «Длина 150 см Глубина 83 см Высота 80 см» / «46х64х100»
-function _plDimsFromText(t){
+function _plDimsInfoFromText(t){
   t=String(t||'');
-  var num=function(rx){var m=t.match(rx);return m?parseFloat(m[1].replace(',','.')):0;};
-  var L=num(/(?:длина|ширина|шир\.?|дл\.?)\s*[:\-]?\s*(\d+(?:[.,]\d+)?)/i);
-  var D=num(/(?:глубина|гл\.?)\s*[:\-]?\s*(\d+(?:[.,]\d+)?)/i);
-  var H=num(/(?:высота|выс\.?|в\.?)\s*[:\-]?\s*(\d+(?:[.,]\d+)?)\s*(?:см|мм|м\b)/i);
-  if([L,D,H].filter(Boolean).length>=2){
-    var cm=/см/i.test(t)||Math.max(L,D,H)<400;
-    var k=cm?10:1;
-    return _plDimsStr(L*k,D*k,H*k);
+  var find=function(rx){var m=t.match(rx);return m?{n:parseFloat(m[1].replace(',','.')),unit:(m[2]||'').toLowerCase()}:null;};
+  var W=find(/(?:длина|ширина|шир\.?|дл\.?)\s*[:\-]?\s*(\d+(?:[.,]\d+)?)\s*(мм|см|м(?![а-яё]))?/i);
+  var H=find(/(?:высота|выс\.?)\s*[:\-]?\s*(\d+(?:[.,]\d+)?)\s*(мм|см|м(?![а-яё]))?/i);
+  var D=find(/(?:глубина|гл\.?)\s*[:\-]?\s*(\d+(?:[.,]\d+)?)\s*(мм|см|м(?![а-яё]))?/i);
+  var axes=[W,H,D],known=axes.filter(Boolean);
+  if(known.length>=2){
+    var units=known.map(function(a){return a.unit;}).filter(Boolean);
+    var sameUnit=units.length&&units.every(function(u){return u===units[0];});
+    // Не угадываем неизвестные единицы при смешанных см/мм/м: оставляем поле для ручной сверки.
+    if(units.length!==known.length&&units.length&&!sameUnit)return {value:'',order:''};
+    var fallback=sameUnit?units[0]:(Math.max.apply(null,known.map(function(a){return a.n;}))<400?'см':'мм');
+    var mm=axes.map(function(a){if(!a)return 0;var u=a.unit||fallback;return a.n*(u==='м'?1000:u==='см'?10:1);});
+    return {value:_plDimsStr(mm[0],mm[1],mm[2]),order:'whd'};
   }
-  var m=t.match(/(\d{2,4})\s*[*xхX×]\s*(\d{2,4})\s*[*xхX×]\s*(\d{2,4})/);
-  if(m){var a=[+m[1],+m[2],+m[3]];var unit=Math.max.apply(null,a)<400?' см':' мм';return a.join('×')+unit;}
-  return '';
+  var m=t.match(/(\d{2,4})\s*[*xхX×]\s*(\d{2,4})\s*[*xхX×]\s*(\d{2,4})\s*(мм|см|м(?![а-яё]))?/i);
+  if(m){var a=[+m[1],+m[2],+m[3]];var unit=m[4]|| (Math.max.apply(null,a)<400?'см':'мм');return {value:a.join('×')+' '+unit,order:''};}
+  return {value:'',order:''};
 }
+function _plDimsFromText(t){return _plDimsInfoFromText(t).value;}
 function _plParsePriceRow(p){
-  var out={name:'',kind:'',dims:'',sleep:'',mech:'',mat:'',color:'',features:'',incl:'',qr:''};
+  var out={name:'',kind:'',dims:'',dimsOrder:'',sleep:'',mech:'',mat:'',color:'',features:'',incl:'',qr:''};
   var raw=String(p.product_name||'');
   // 1) строки: первая — название, остальные — описание (опоры, ткани, вставки…)
   var lines=raw.split(/\r?\n/).map(function(x){return x.replace(/\s+/g,' ').trim();}).filter(Boolean);
@@ -14427,7 +14489,9 @@ function _plParsePriceRow(p){
   var extra=[raw,String(p.article||''),kitCompatText(p.compatibility)].join(' \n ');
   var low=_eNorm(extra);
   // размеры: из колонок прайса; если там пусто — из текста
-  out.dims=_plDimsStr(p.dim_w,p.dim_d,p.dim_h)||_plDimsFromText(String(p.article||'')+' '+kitCompatText(p.compatibility))||_plDimsFromText(raw);
+  out.dims=_plDimsStr(p.dim_w,p.dim_h,p.dim_d);
+  if(out.dims)out.dimsOrder='whd';
+  else{var di=_plDimsInfoFromText(String(p.article||'')+' '+kitCompatText(p.compatibility));if(!di.value)di=_plDimsInfoFromText(raw);out.dims=di.value;out.dimsOrder=di.order;}
   // матрас «200*080» — размер в названии
   if(!out.dims&&/матрас/i.test(pt+' '+head)){var mm=head.match(/(\d{2,3})\s*[*xх×]\s*(\d{2,3})/);if(mm)out.dims=(+mm[2])+'×'+(+mm[1])+' см';}
   // спальное место
@@ -14456,7 +14520,7 @@ async function plPickFromPrice(i){
   var f=_plParsePriceRow(p);
   _plCurId=null;_plEditingNote(); // из прайса — это новый ценник
   set('pl-name',f.name);set('pl-kind',f.kind);
-  set('pl-dims',f.dims);set('pl-sleep',f.sleep);set('pl-mech',f.mech);set('pl-mat',f.mat);set('pl-color',f.color);
+  _plSetDims(f.dims,f.dimsOrder);set('pl-sleep',f.sleep);set('pl-mech',f.mech);set('pl-mat',f.mat);set('pl-color',f.color);
   set('pl-features',f.features);set('pl-incl',f.incl);
   var ret=p.price_opt?retailFromOpt(p.price_opt):(p.price_retail||0);
   set('pl-price',ret?String(ret):'');
@@ -14473,7 +14537,7 @@ async function plPickFromPrice(i){
     var c=await _plCatalogMatch(p,f.name);
     if(c){
       if(c.url){set('pl-qr',c.url);filled.push('QR на сайт фабрики');}
-      if(!_plVal('pl-dims')){var ds=_plDimsStr(c.dim_w,c.dim_d,c.dim_h);if(ds){set('pl-dims',ds);filled.push('размер с сайта');}}
+      if(!_plVal('pl-dims')){var ds=_plDimsStr(c.dim_w,c.dim_h,c.dim_d);if(ds){_plSetDims(ds,'whd');filled.push('размер с сайта');}}
       if(!_plVal('pl-color')&&c.color){set('pl-color',_plCap(c.color));filled.push('цвет с сайта');}
       renderPriceLabel();
     }
@@ -14510,7 +14574,7 @@ try{_labelQ=JSON.parse(localStorage.getItem('vd_label_queue')||'[]')||[];}catch(
 try{_labelRecent=JSON.parse(localStorage.getItem('vd_label_recent')||'[]')||[];}catch(e){_labelRecent=[];}
 function _saveLabelQ(){try{localStorage.setItem('vd_label_queue',JSON.stringify(_labelQ));}catch(e){}}
 function _saveLabelRecent(){try{localStorage.setItem('vd_label_recent',JSON.stringify(_labelRecent.slice(0,10)));}catch(e){}}
-function _labelTitle(d){return(d.name||'Без названия')+(d.price?' — '+fmt(parseFloat(d.price))+' ₽':'');}
+function _labelTitle(d){return(d.name||'Без названия')+(d.price?' — '+fmt(parseFloat(d.price))+' ₽':'')+(_plTemplate(d.template)==='topPrice'?' · Ч/Б':'');}
 function _pushRecent(d){
   if(!d.name&&!d.price)return;
   _labelRecent=_labelRecent.filter(function(x){return!(x.name===d.name&&x.dims===d.dims&&x.price===d.price);});
@@ -14530,9 +14594,9 @@ function _fillLabelForm(d){
   var feats=_labelFeats(d);
   if(!d.v&&d.promo)feats=feats.concat(String(d.promo).split(/[·;]+/).map(function(x){return x.trim();}).filter(Boolean));
   set('pl-name',d.name);set('pl-kind',d.kind);
-  set('pl-dims',d.dims);set('pl-sleep',d.sleep);set('pl-mech',d.mech);set('pl-mat',d.mat);set('pl-color',d.color);
+  _plSetDims(d.dims,d.dimsOrder);set('pl-template',_plTemplate(d.template));set('pl-sleep',d.sleep);set('pl-mech',d.mech);set('pl-mat',d.mat);set('pl-color',d.color);
   set('pl-features',feats.join('\n'));set('pl-incl',d.incl);
-  set('pl-price',d.price);set('pl-oldprice',d.oldprice);set('pl-bank',d.bank);
+  set('pl-price',d.price);set('pl-oldprice',d.oldprice);
   set('pl-qr',d.qr);set('pl-supplier',d.supplier);
   // v7.34: количество копий тоже восстанавливаем — иначе загрузка из листа печати
   // или из «последних» молча сбрасывала его на 1
@@ -14617,7 +14681,7 @@ function _plRecord(d){
 }
 function _plRecToData(r){
   var d=Object.assign({},r.data||{});
-  d.v=d.v||2;d._sid=r.id;
+  d._sid=r.id; // Отсутствие v означает старый формат: запятые/плашка promo ещё имеют значение.
   if(r.price!=null&&r.price!=='')d.price=String(r.price);
   d.oldprice=(r.oldprice!=null&&r.oldprice!=='')?String(r.oldprice):'';
   d.copies=1;
@@ -14725,7 +14789,7 @@ async function renderSavedLabels(){
   }
   box.innerHTML=rows.map(function(r,i){
     var d=r.data||{};
-    var sub=[r.kind,d.dims,d.color].filter(Boolean).join(' · ');
+    var sub=[r.kind,d.dims,d.color,_plTemplate(d.template)==='topPrice'?'Ч/Б':''].filter(Boolean).join(' · ');
     var dt=r.updated_at?new Date(r.updated_at):null;
     var dts=dt?('0'+dt.getDate()).slice(-2)+'.'+('0'+(dt.getMonth()+1)).slice(-2)+'.'+String(dt.getFullYear()).slice(2):'';
     var cur=String(r.id)===String(_plCurId);

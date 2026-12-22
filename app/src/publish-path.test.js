@@ -16,7 +16,7 @@ test('скрипты журнала относительные и лежат р�
     assert.ok(fs.existsSync(path.join(root, 'app/src', name)), name + ' файл');
   });
   assert.equal(html.indexOf('src="/app/src/'), -1);
-  assert.ok(html.indexOf('>v8.35<') >= 0);
+  assert.ok(html.indexOf('>v8.36<') >= 0);
 });
 
 test('формулы цены и зарплаты на месте', function () {
