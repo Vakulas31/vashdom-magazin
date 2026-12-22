@@ -55,7 +55,7 @@ test('обе схемы сохраняют настоящие цены, скид
     assert.ok(!reg.includes('Выгода'));assert.match(reg,/18\s000 ₽/);
   }
   assert.match(ctx._labelCss(ctx._labelSpec2()),/\.lbl\.top-price \.logo\{filter:grayscale\(100%\)/);
-  assert.match(ctx._labelCss(ctx._labelSpec2()),/\.lbl\.top-price \.np\.sale\{color:#000\}/);
+  assert.match(ctx._labelCss(ctx._labelSpec2()),/\.lbl\.top-price \.np\.sale\{color:#000(?:;[^}]*)?\}/);
 });
 test('рассрочка/кредит не печатаются даже в старом promo; реальные преимущества остаются',()=>{
  const {ctx}=app();

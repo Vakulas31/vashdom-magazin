@@ -497,7 +497,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <button class="nav-btn" onclick="openDelivBook('')">💵 Прейскурант</button>
   <!-- v8.3: бланки для печати (замер кухни) — без страницы, открывается окно -->
   <button class="nav-btn" onclick="openBlanks()">📐 Бланки</button>
-  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.36</span>
+  <span id="tb-version" style="margin-left:auto;align-self:center;padding:0 14px;font-size:11px;color:#9e9e9e;white-space:nowrap" title="Версия приложения — сверяйте после деплоя">v8.37</span>
 </div>
 <div class="toast" id="toast"></div>
 <div class="content">
@@ -14058,21 +14058,50 @@ function _labelCss(s){
     // Пробный макет: только чёрный/серый на белом, контраст сохраняется на монохромном принтере.
     +'.lbl.top-price{border:1px solid #444;color:#111;background:#fff;border-radius:0}'
     +'.lbl.top-price .hd{border-bottom:0;padding-bottom:0}'
-    +'.lbl.top-price .logo{filter:grayscale(100%);max-width:38%;object-fit:contain}'
+    +'.lbl.top-price .nm{line-height:1.10;overflow-wrap:anywhere}'
+    +'.lbl.top-price .sub{color:#222}'
+    +'.lbl.top-price .logo{filter:grayscale(100%);max-width:32%;object-fit:contain}'
     +'.lbl.top-price .pb{padding:'+s.gap+' 0;background:#fff;border-radius:0;border-bottom:1px solid #666}'
-    +'.lbl.top-price .np,.lbl.top-price .np.sale{color:#000}'
+    +'.lbl.top-price .np,.lbl.top-price .np.sale{color:#000;line-height:1.08}'
     +'.lbl.top-price .np.nodata{color:#777}'
     +'.lbl.top-price .oldl{margin-top:.25em}'
     +'.lbl.top-price .old{color:#444;text-decoration-color:#222}'
     +'.lbl.top-price .bdg{background:#fff;color:#111;border:1px solid #333;border-radius:2px}'
-    +'.lbl.top-price .bd{justify-content:flex-start;padding:'+s.gap+' 0}'
-    +'.lbl.top-price .sp{grid-template-columns:'+(s.wide?'1fr 1fr':'1fr')+';font-size:'+kg(s.wide?17:s.half?12:9)+';gap:'+s.gap+' 3mm}'
+    // Размеры и текст масштабируются отдельно от названия: свободное место
+    // заполняется читаемым чёрным шрифтом, а длинные карточки не сжимают шапку.
+    +'.lbl.top-price .bd{justify-content:center;padding:'+s.gap+' 0 2mm}'
+    +'.lbl.top-price .sp{grid-template-columns:'+(s.wide?'minmax(0,1fr) minmax(0,1fr)':'1fr')+';font-size:calc('+(s.wide?25:s.half?16:10)+'pt * var(--g));gap:calc('+(s.wide?2:s.half?1.4:0.6)+'mm * var(--g)) 3mm}'
     +'.lbl.top-price .sp.one{grid-template-columns:1fr}'
-    +'.lbl.top-price .sp .c{font-size:'+(s.wide?0.65:0.72)+'em;color:#444;margin:0 0 .1em}'
-    +'.lbl.top-price .sp .cell{overflow-wrap:anywhere;line-height:1.18}'
-    +'.lbl.top-price .fl{color:#111;font-size:'+kg(s.wide?13:s.half?10:7)+';font-weight:500;line-height:1.26}'
-    +'.lbl.top-price .fl>div{overflow-wrap:anywhere}'
-    +'.lbl.top-price .inc{color:#444;overflow-wrap:anywhere}'
+    +'.lbl.top-price .sp .c{font-size:'+(s.wide?0.68:0.78)+'em;font-weight:700;color:#111;margin:0 0 .11em}'
+    +'.lbl.top-price .sp .cell{overflow-wrap:anywhere;line-height:1.15}'
+    +'.lbl.top-price .sp .v{min-width:0}'
+    +(!s.wide?'.lbl.top-price .sp .cell{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35em}':'')
+    +'.lbl.top-price .fl{color:#111;font-size:calc('+(s.wide?19:s.half?13:9)+'pt * var(--g));font-weight:700;line-height:1.28}'
+    +'.lbl.top-price .fl>div{overflow-wrap:anywhere;margin-top:.10em}'
+    +'.lbl.top-price .fl>div:first-child{margin-top:0}'
+    +'.lbl.top-price .sp+.fl{margin-top:calc('+(s.wide?4:s.half?2:1.3)+'mm * var(--g))}'
+    +'.lbl.top-price .inc{color:#111;font-size:calc('+(s.wide?13:s.half?10:7)+'pt * var(--g));overflow-wrap:anywhere}'
+    // Плотная карточка: меньше повторяющихся вертикальных отступов, подписи
+    // рядом со значением, чтобы даже длинный набор оставался читаемым.
+    +'.lbl.top-price.compact .hd .logo{height:'+(s.wide?'11mm':s.half?'7mm':'4.5mm')+'}'
+    +'.lbl.top-price.compact .pb{padding:'+(s.wide?'1.5mm':s.gap)+' 0}'
+    +'.lbl.top-price.compact .old{font-size:'+(s.wide?14:s.oldPt)+'pt}'
+    +'.lbl.top-price.compact .bdg{font-size:'+(s.wide?11:s.badgePt)+'pt}'
+    +'.lbl.top-price.compact .oldl{margin-top:.1em;margin-bottom:0}'
+    +'.lbl.top-price.compact .qrimg{width:'+(s.wide?'20mm':s.qrMm)+';height:'+(s.wide?'20mm':s.qrMm)+'}'
+
+    +'.lbl.top-price.compact .sp{font-size:calc('+(s.wide?19:s.half?14:10)+'pt * var(--g));gap:calc('+(s.wide?1.4:s.half?0.9:0.6)+'mm * var(--g)) 3mm}'
+    +'.lbl.top-price.compact .sp .cell{display:block;line-height:1.15}'
+    +'.lbl.top-price.compact .sp .cell .c,.lbl.top-price.compact .sp .cell .v{display:inline}'
+    +'.lbl.top-price.compact .sp .c:after{content:": "}'
+    +'.lbl.top-price.compact .fl{font-size:calc('+(s.wide?17:s.half?12:9)+'pt * var(--g));line-height:1.18}'
+    +(s.wide?'.lbl.top-price.compact .fl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.12em .65em}.lbl.top-price.compact .fl>div{margin-top:0}':'')
+
+    +'.lbl.top-price.compact .sp+.fl{margin-top:calc('+(s.wide?2:s.half?1.5:1)+'mm * var(--g))}'
+    +'.lbl.top-price.compact .inc{margin-top:.25em}'
+    +'.lbl.top-price .pr{flex:1;min-width:0}'
+    +'.lbl.top-price .oldl{overflow-wrap:anywhere}'
+    +'.lbl.top-price .old,.lbl.top-price .bdg{white-space:normal}'
     +'.lbl.top-price .alt-qr{display:flex;justify-content:flex-start;flex-shrink:0;margin-bottom:1mm}'
     +'.lbl.top-price .lbl-date{color:#555}';
 }
@@ -14168,7 +14197,9 @@ function _labelHtml(s,d){
   var nameSize=_fitPt(s.nameBase,s.nameMin,shown.length,s.nameComfy);
   var priceStr=price?fmt(price)+' ₽':'— ₽';
   var topPrice=_plTemplate(d.template)==='topPrice';
-  var priceSize=topPrice?_fitPt(s.wide?52:s.half?34:22,s.wide?28:s.half?17:12,priceStr.length,qr&&s.half?9:12):_fitPt(s.priceBase,s.priceMin,priceStr.length,qr?9:12);
+  var compact=topPrice&&(_labelSpecRows(d).length>=4||(_labelSpecRows(d).length>=2&&feats.length>=3));
+  if(topPrice)nameSize=_fitPt(s.wide?(compact?27:33):s.half?(compact?20:23):14,s.wide?(compact?19:22):s.half?14:10,shown.length,s.wide?30:s.half?25:18);
+  var priceSize=topPrice?_fitPt(s.wide?(compact?44:52):s.half?34:22,s.wide?28:s.half?17:12,priceStr.length,qr&&s.half?9:12):_fitPt(s.priceBase,s.priceMin,priceStr.length,qr?9:12);
   // крупные ячейки: размер и цвет; остальные характеристики — строками с галочкой
   var cells=[];
   if(String(d.dims||'').trim())cells.push([_lblDims(d.dims),_plDimsCaption(d)]);
@@ -14193,7 +14224,7 @@ function _labelHtml(s,d){
     spHtml=info.length?'<div class="sp'+(info.length===1?' one':'')+'">'+info.map(function(c){return '<div class="cell"><div class="c">'+esc(c[1])+'</div><div class="v">'+esc(c[0])+'</div></div>';}).join('')+'</div>':'';
     flHtml=feats.length?'<div class="fl">'+feats.map(function(f){return '<div><span>•</span><span>'+esc(f)+'</span></div>';}).join('')+'</div>':'';
     // На маленьком формате QR вынесен из полосы цены — не сжимает цифры.
-    return '<div class="lbl top-price'+(s.wide?' wide':'')+'">'+hd
+    return '<div class="lbl top-price'+(s.wide?' wide':'')+(compact?' compact':'')+'">'+hd
       +'<div class="pb"><div class="pr">'+priceHtml+oldHtml+'</div>'+(s.half?qrHtml:'')+'</div>'
       +'<div class="bd">'+spHtml+flHtml+incHtml+'</div>'
       +(!s.half&&qrHtml?'<div class="alt-qr">'+qrHtml+'</div>':'')+_printedStamp()+'</div>';
@@ -14221,6 +14252,7 @@ function _lblOver(l){return _lblExcess(l)>0;}
 function _fitLabels(root){
   [].slice.call(root.querySelectorAll('.lbl')).forEach(function(l){
     var k=1;l.style.setProperty('--k','1');l.style.setProperty('--g','1');
+    if(l.classList.contains('top-price')){_fitTopPriceLabel(l);return;}
     var ex=_lblExcess(l);
     for(var i=0;i<12&&ex>0;i++){
       var nk=Math.round((k-0.05)*100)/100;
@@ -14228,13 +14260,65 @@ function _fitLabels(root){
       l.style.setProperty('--k',String(nk));
       var ne=_lblExcess(l);
       // уменьшение шрифта не помогает — значит, вылезает не текст; оставляем как было
-      if(ne>=ex&&!l.classList.contains('top-price')){l.style.setProperty('--k',String(k));break;}
+      if(ne>=ex){l.style.setProperty('--k',String(k));break;}
       k=nk;ex=ne;
     }
     // v8.2: места с запасом (только размер и цвет) — увеличиваем середину, пока
     // влезает, но не крупнее названия товара
-    if(k===1&&!l.classList.contains('top-price'))_growLabel(l);
+    if(k===1)_growLabel(l);
   });
+}
+// v8.37: измеряем реальную высоту содержимого, а не случайный scrollHeight
+// всей карточки (логотип, дата и дробное округление не должны уменьшать текст).
+// offsetHeight и clientHeight работают и при transform:scale в предпросмотре.
+function _topPriceBodyExcess(l){
+  var bd=l.querySelector('.bd');if(!bd)return 0;
+  var win=(l.ownerDocument&&l.ownerDocument.defaultView)||window;
+  var cs=win.getComputedStyle(bd),num=function(v){return parseFloat(v)||0;};
+  var available=bd.clientHeight-num(cs.paddingTop)-num(cs.paddingBottom),needed=0;
+  [].slice.call(bd.children).forEach(function(e){
+    var es=win.getComputedStyle(e);
+    needed+=e.offsetHeight+num(es.marginTop)+num(es.marginBottom);
+  });
+  // 3px are enough for independent rounding of the grid/flex row boxes.
+  return Math.max(0,needed-available-3);
+}
+function _fitTopPriceLabel(l){
+  if(!l.clientWidth||!l.clientHeight)return; // скрытый предпросмотр не измеряем
+  var name=l.querySelector('.nm'),hd=l.querySelector('.hd'),pr=l.querySelector('.pr'),np=l.querySelector('.np');
+  var win=(l.ownerDocument&&l.ownerDocument.defaultView)||window;
+  // Actual price width: keep the largest possible digits, including sale/QR.
+  if(np&&pr){if(!np.dataset.basePt)np.dataset.basePt=np.style.fontSize;np.style.fontSize=np.dataset.basePt;var pt=parseFloat(np.style.fontSize);
+    if(pt>0){for(var i=0;i<24&&np.scrollWidth>pr.clientWidth+3;i++){
+      pt=Math.max(9,pt-1);np.style.fontSize=pt+'pt';if(pt===9)break;
+    }}
+  }
+  // An unusually long name may wrap, but cannot take over the whole label.
+  var k=1,maxHd=l.clientHeight*(l.classList.contains('compact')?.19:.25);
+  if(name&&hd){while(k>0.60&&hd.offsetHeight>maxHd+3){
+    k=Math.max(.60,Math.round((k-.05)*100)/100);l.style.setProperty('--k',String(k));
+  }}
+  // Independent body fit: find a genuinely fitting size using the actual
+  // content height. Never shrink an otherwise fitting label due to external chrome.
+  var g=1,ex=_topPriceBodyExcess(l);
+  if(ex>0){
+    while(g>.35&&ex>0){
+      g=Math.max(.35,Math.round((g-.05)*100)/100);
+      l.style.setProperty('--g',String(g));ex=_topPriceBodyExcess(l);
+    }
+  }else if(l.querySelector('.sp,.fl,.inc')){
+    // Sparse cards can use the empty vertical space rather than tiny text.
+    for(var ng=1.05;ng<=1.40;ng=Math.round((ng+.05)*100)/100){
+      l.style.setProperty('--g',String(ng));
+      if(_topPriceBodyExcess(l)>0){l.style.setProperty('--g',String(g));break;}
+      g=ng;
+    }
+  }
+  // Expose an honest readability hint for crowded small cards.
+  if(g<.8||k<.8)l.setAttribute('data-fit-small','1');
+  else l.removeAttribute('data-fit-small');
+  if(ex>0||g<(l.classList.contains('wide')?.70:l.clientWidth<250?.70:.55)||(l.clientWidth<250&&k<.75))l.setAttribute('data-fit-overflow','1');
+  else l.removeAttribute('data-fit-overflow');
 }
 function _growLabel(l){
   var t=l.querySelector('.sp')||l.querySelector('.fl');if(!t)return;
@@ -14291,8 +14375,11 @@ function renderPriceLabel(){
     +(scale<1?'Предпросмотр уменьшен до '+Math.round(scale*100)+'%. ':'')
     +'Печать — в масштабе 1:1 ('+s.w+'×'+s.h+' мм), пропорции надписей совпадают.</div>';
   _fitLabels(prev);
+  // При первом открытии логотип/QR ещё могут не декодироваться. Пересчитываем
+  // именно текущий предпросмотр после загрузки, пропорции как на печати.
+  if(prev.querySelectorAll){[].slice.call(prev.querySelectorAll('img')).forEach(function(img){if(!img.complete)img.addEventListener('load',function(){if(prev.contains(img))_fitLabels(prev);},{once:true});});}
   var wb=document.getElementById('pl-warn');
-  if(wb){var ws=_labelWarnings(d);wb.style.display=ws.length?'block':'none';wb.innerHTML=ws.map(function(x){return '⚠️ '+esc(x);}).join('<br>');}
+  if(wb){var ws=_labelWarnings(d);if(prev.querySelector&&prev.querySelector('.lbl[data-fit-overflow]'))ws.push('Текст не помещается разборчивым шрифтом. Печать заблокирована: выберите крупный ценник или сократите описание.');else if(prev.querySelector&&prev.querySelector('.lbl[data-fit-small]'))ws.push('Много текста для этого формата. Для удобства чтения выберите крупный ценник или сократите описание.');wb.style.display=ws.length?'block':'none';wb.innerHTML=ws.map(function(x){return '⚠️ '+esc(x);}).join('<br>');}
   renderLabelChips();
 }
 function _openPrintWindow(html){
@@ -14302,7 +14389,12 @@ function _openPrintWindow(html){
   // Ждём загрузки всех изображений (QR, лого), подгоняем текст и печатаем
   var imgs=Array.from(w.document.querySelectorAll('img'));
   var waitLoad=imgs.length>0?Promise.all(imgs.map(function(img){return new Promise(function(r){if(img.complete)r();else{img.onload=r;img.onerror=r;}});})):Promise.resolve();
-  waitLoad.then(function(){try{_fitLabels(w.document);}catch(e){}setTimeout(function(){w.print();},300);});
+  waitLoad.then(function(){try{
+    _fitLabels(w.document);
+    if(w.document.querySelector('.lbl[data-fit-overflow]')){
+      w.close();toast('Не весь текст помещается: выберите крупный формат или сократите описание.','err',6000);return;
+    }
+  }catch(e){}setTimeout(function(){w.print();},300);});
   return w;
 }
 function _labelPage(pageRules,layoutCss,s,body){
