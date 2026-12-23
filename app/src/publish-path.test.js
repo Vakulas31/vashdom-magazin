@@ -16,7 +16,7 @@ test('скрипты журнала относительные и лежат р�
     assert.ok(fs.existsSync(path.join(root, 'app/src', name)), name + ' файл');
   });
   assert.equal(html.indexOf('src="/app/src/'), -1);
-  assert.ok(html.indexOf('>v8.37<') >= 0);
+  assert.ok(html.indexOf('>v8.38<') >= 0);
 });
 
 test('формулы цены и зарплаты на месте', function () {
@@ -41,5 +41,6 @@ test('локальная проверка не включается на сай�
 test('публикация отдаёт свои файлы через сеть, а не только из старого списка оболочки', function () {
   assert.ok(sw.indexOf('url.origin === location.origin') >= 0);
   assert.ok(sw.indexOf("if (url.hostname.indexOf('supabase') >= 0) return;") >= 0);
-  assert.equal(sw.indexOf('app/src/shifts.js'), -1);
+  assert.ok(sw.includes('app/src/shifts.js'));
+  assert.ok(sw.includes('app/src/offline-orders.js'));
 });
